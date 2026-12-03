@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galaxy Team List — Генератор уровней</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f1117;
+      color: #e6edf3;
+      margin: 0;
+      padding: 24px;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+    }
+    .card {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 18px;
+    }
+    h1, h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      color: #8b949e;
+    }
+    input {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e6edf3;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+    .record-row {
+      display: grid;
+      grid-template-columns: 1.2fr 0.7fr 1.8fr 0.7fr auto;
+      gap: 8px;
+      margin-bottom: 8px;
+      align-items: center;
+    }
+    button {
+      background: #238636;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #21262d;
+      border: 1px solid #30363d;
+    }
+    button.danger {
+      background: #9e2a2b;
+      padding: 8px 10px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    pre {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 14px;
+      overflow-x: auto;
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .slug-box {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #8b949e;
+    }
+    code {
+      color: #79c0ff;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Генератор уровня для Galaxy Team List</h1>
+      <div class="grid">
+        <label>
+          Имя файла (без .json, латиницей)
+          <input id="slug" value="galaxy_level_1" />
+        </label>
+        <label>
+          ID уровня в GD
+          <input id="id" type="number" value="57436521" />
+        </label>
+        <label>
+          Название уровня
+          <input id="name" value="SAMPLELEVEL2" />
+        </label>
+        <label>
+          Автор (author)
+          <input id="author" value="Solo_Creator" />
+        </label>
+        <label>
+          Соавторы (creators, через запятую)
+          <input id="creators" placeholder="Creator2, Creator3" />
+        </label>
+        <label>
+          Верифер (verifier)
+          <input id="verifier" value="Solo_Creator" />
+        </label>
+        <label>
+          Ссылка на верификацию
+          <input id="verification" value="https://www.youtube.com/watch?v=ISTl28wKSXc" />
+        </label>
+        <label>
+          Процент для зачёта (percentToQualify)
+          <input id="percentToQualify" value="100" />
+        </label>
+        <label>
+          Пароль (password)
+          <input id="password" value="Free To Copy" />
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Рекорды игроков (records)</h2>
+      <div id="recordsList"></div>
+      <button class="secondary" type="button" onclick="addRecord()">+ Добавить рекорд</button>
+    </div>
+
+    <div class="card">
+      <h2>Готовый JSON уровня</h2>
+      <pre id="jsonOutput"></pre>
+      <div class="slug-box">
+        Сохрани файл как <code>data/<span id="fileNamePreview">galaxy_level_1.json</span></code> и добавь в <code>data/_list.json</code> строку:
+        <code id="listEntryPreview">"galaxy_level_1"</code>
+      </div>
+      <div class="actions">
+        <button type="button" onclick="copyJson()">Скопировать JSON</button>
+        <button type="button" onclick="downloadJson()">Скачать .json</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const recordsContainer = document.getElementById('recordsList');
+    const jsonOutput = document.getElementById('jsonOutput');
+
+    function addRecord(user = '', percent = 100, link = '', hz = 240) {
+      const row = document.createElement('div');
+      row.className = 'record-row';
+      row.innerHTML = `
+        <input class="r-user" placeholder="Ник игрока" value="${user}" />
+        <input class="r-percent" type="number" min="1" max="100" placeholder="%" value="${percent}" />
+        <input class="r-link" placeholder="Ссылка на видео" value="${link}" />
+        <input class="r-hz" type="number" placeholder="Гц" value="${hz}" />
+        <button class="danger" type="button" onclick="this.parentElement.remove(); renderJson();">✕</button>
+      `;
+      row.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', renderJson));
+      recordsContainer.appendChild(row);
+      renderJson();
+    }
+
+    function buildPayload() {
+      const creatorsRaw = document.getElementById('creators').value.trim();
+      const creators = creatorsRaw
+        ? creatorsRaw.split(',').map((s) => s.trim()).filter(Boolean)
+        : [];
+
+      const records = Array.from(document.querySelectorAll('.record-row')).map((row) => ({
+        user: row.querySelector('.r-user').value.trim(),
+        link: row.querySelector('.r-link').value.trim(),
+        percent: Number(row.querySelector('.r-percent').value) || 0,
+        hz: Number(row.querySelector('.r-hz').value) || 60,
+      })).filter((r) => r.user || r.link);
+
+      return {
+        id: Number(document.getElementById('id').value) || 0,
+        name: document.getElementById('name').value.trim(),
+        author: document.getElementById('author').value.trim(),
+        creators,
+        verifier: document.getElementById('verifier').value.trim(),
+        verification: document.getElementById('verification').value.trim(),
+        percentToQualify: document.getElementById('percentToQualify').value.trim() || '100',
+        password: document.getElementById('password').value.trim() || 'Free To Copy',
+        records,
+      };
+    }
+
+    function renderJson() {
+      const slug = (document.getElementById('slug').value.trim() || 'level').replace(/\.json$/i, '');
+      document.getElementById('fileNamePreview').textContent = `${slug}.json`;
+      document.getElementById('listEntryPreview').textContent = `"${slug}"`;
+      jsonOutput.textContent = JSON.stringify(buildPayload(), null, 4);
+    }
+
+    function copyJson() {
+      navigator.clipboard.writeText(jsonOutput.textContent);
+    }
+
+    function downloadJson() {
+      const slug = (document.getElementById('slug').value.trim() || 'level').replace(/\.json$/i, '');
+      const blob = new Blob([jsonOutput.textContent], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${slug}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.querySelectorAll('.card:first-child input').forEach((inp) => {
+      inp.addEventListener('input', renderJson);
+    });
+
+    renderJson();
+  </script>
+</body>
+</html>
