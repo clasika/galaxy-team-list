@@ -1,0 +1,20 @@
+{
+    "id": 1531158629,
+    "name": "oriss limits",
+    "author": "stargmd",
+    "creators": [
+        "star_gmd"
+    ],
+    "verifier": "star_gmd",
+    "verification": "",
+    "percentToQualify": "60",
+    "password": "Free To Copy",
+    "records": [
+        {
+            "user": "star_gmd",
+            "link": "",
+            "percent": 100,
+            "hz": 120
+        }
+    ]
+}
