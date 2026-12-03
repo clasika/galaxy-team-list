@@ -6,85 +6,103 @@ import { round, score } from './score.js';
  */
 const dir = 'data';
 
+async function safeFetchJson(url) {
+    const res = await fetch(url);
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status} for ${url}`);
+    }
+    return await res.json();
+}
+
 export async function fetchList() {
-    const listResult = await fetch(`${dir}/_list.json`);
     try {
-        const list = await listResult.json();
+        const list = await safeFetchJson(`${dir}/_list.json`);
+        if (!Array.isArray(list)) {
+            throw new Error('_list.json is not an array');
+        }
+
         return await Promise.all(
             list.map(async (path, rank) => {
-                const levelResult = await fetch(`${dir}/${path}.json`);
                 try {
-                    const level = await levelResult.json();
+                    const level = await safeFetchJson(`${dir}/${path}.json`);
+                    const records = Array.isArray(level.records)
+                        ? [...level.records].sort((a, b) => b.percent - a.percent)
+                        : [];
+
                     return [
                         {
                             ...level,
                             path,
-                            records: level.records.sort(
-                                (a, b) => b.percent - a.percent,
-                            ),
+                            records,
                         },
                         null,
                     ];
-                } catch {
-                    console.error(`Failed to load level #${rank + 1} ${path}.`);
+                } catch (err) {
+                    console.error(`Failed to load level #${rank + 1} ${path}.`, err);
                     return [null, path];
                 }
             }),
         );
-    } catch {
-        console.error(`Failed to load list.`);
+    } catch (err) {
+        console.error('Failed to load list.', err);
         return null;
     }
 }
 
 export async function fetchEditors() {
     try {
-        const editorsResults = await fetch(`${dir}/_editors.json`);
-        const editors = await editorsResults.json();
-        return editors;
+        const editors = await safeFetchJson(`${dir}/_editors.json`);
+        return Array.isArray(editors) ? editors : [];
     } catch {
-        return null;
+        return [];
     }
 }
 
 export async function fetchLeaderboard() {
     const list = await fetchList();
+    if (!Array.isArray(list)) {
+        return [[], ['_list.json']];
+    }
 
     const scoreMap = {};
     const errs = [];
+
     list.forEach(([level, err], rank) => {
-        if (err) {
-            errs.push(err);
+        if (err || !level) {
+            if (err) errs.push(err);
             return;
         }
 
-        // Verification
-        const verifier = Object.keys(scoreMap).find(
-            (u) => u.toLowerCase() === level.verifier.toLowerCase(),
-        ) || level.verifier;
+        const verifier =
+            Object.keys(scoreMap).find(
+                (u) => u.toLowerCase() === String(level.verifier || '').toLowerCase(),
+            ) || (level.verifier || 'Unknown');
+
         scoreMap[verifier] ??= {
             verified: [],
             completed: [],
             progressed: [],
         };
-        const { verified } = scoreMap[verifier];
-        verified.push({
+
+        scoreMap[verifier].verified.push({
             rank: rank + 1,
             level: level.name,
             score: score(rank + 1, 100, level.percentToQualify),
             link: level.verification,
         });
 
-        // Records
-        level.records.forEach((record) => {
-            const user = Object.keys(scoreMap).find(
-                (u) => u.toLowerCase() === record.user.toLowerCase(),
-            ) || record.user;
+        (level.records || []).forEach((record) => {
+            const user =
+                Object.keys(scoreMap).find(
+                    (u) => u.toLowerCase() === String(record.user || '').toLowerCase(),
+                ) || record.user;
+
             scoreMap[user] ??= {
                 verified: [],
                 completed: [],
                 progressed: [],
             };
+
             const { completed, progressed } = scoreMap[user];
             if (record.percent === 100) {
                 completed.push({
@@ -106,7 +124,6 @@ export async function fetchLeaderboard() {
         });
     });
 
-    // Wrap in extra Object containing the user and total score
     const res = Object.entries(scoreMap).map(([user, scores]) => {
         const { verified, completed, progressed } = scores;
         const total = [verified, completed, progressed]
@@ -120,6 +137,5 @@ export async function fetchLeaderboard() {
         };
     });
 
-    // Sort by total score
     return [res.sort((a, b) => b.total - a.total), errs];
 }
